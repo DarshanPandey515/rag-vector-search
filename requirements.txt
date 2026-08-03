@@ -1,0 +1,7 @@
+chromadb
+groq
+langchain-community
+langchain-text-splitters
+python-dotenv
+pypdf
+sentence-transformers
