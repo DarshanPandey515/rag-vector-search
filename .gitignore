@@ -1,6 +1,11 @@
 venv/
 __pycache__/
 *.pyc
+*.egg-info/
+*.pkl
 
 .env
+.env.*
+!.env.example
 data/
+.pytest_cache/

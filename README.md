@@ -1,98 +1,133 @@
 # rag-vector-search
 
-A local Retrieval-Augmented Generation (RAG) pipeline that answers questions from a PDF document using vector search and a Groq-hosted large language model.
+A production-grade hybrid Retrieval-Augmented Generation (RAG) pipeline that answers questions from documents using **vector + BM25 retrieval**, **RRF fusion**, **MMR diversity**, **cross-encoder reranking**, and a Groq-hosted LLM.
 
-## What it does
+Built as a learning project to understand AI/RAG concepts end to end.
 
-1. Loads a PDF from `data/python.pdf`.
-2. Splits the text into overlapping chunks.
-3. Generates embeddings for each chunk.
-4. Stores the embeddings in a ChromaDB vector store.
-5. Given a user query, finds the most relevant chunks.
-6. Passes those chunks as context to an LLM, which answers using only that context.
-
-## Architecture
+## Pipeline
 
 ```
-data/python.pdf
-      |
-      v
-loader (PyPDFLoader)
-      |
-      v
-chunker (RecursiveCharacterTextSplitter)
-      |
-      v
-embeddings (SentenceTransformer: BAAI/bge-base-en-v1.5)
-      |
-      v
-vector_store (ChromaDB)
-      |
-      +--- query feed-forward ---+
-      v                         v
-retriever              embeddings(query)
-      |                         |
-      +-----------+-------------+
-                  v
-                 prompt (context + question)
-                  |
-                  v
-              llm.generate_answer (Groq, llama-3.3-70b-versatile)
-                  |
-                  v
-               printed answer
+                        INDEX (batch)                       QUERY (serving)
+  connectors (pdf|sql|confluence)                 validate query
+        |                                                    |
+        v                                                    v
+  cleaner -> merge pages -> chunk (recursive|semantic)     rewrite/expand (parallel)
+        |                                                    |
+        v                 +----------------------------------+
+  embed (bge)             |
+        |                 v
+  ChromaDB (metadata)  hybrid retrieve: vector + BM25 (parallel)
+  BM25 -> persisted        |
+                           v
+                      RRF fusion
+                           |
+                           v
+                      MMR diversity
+                           |
+                           v
+                      cross-encoder rerank
+                           |
+                           v
+                      prompt -> LLM (Groq) -> answer
 ```
-
-The pipeline is split into small, single-purpose services under `services/`, each working against a shared `config.py`.
 
 ## Project layout
 
 ```
-config.py                    Global paths and model names
-main.py                      Runs the end-to-end pipeline and prints the answer
-services/
-  loader.py        Reads the PDF file
-  chunker.py       Splits text into overlapping chunks
-  embeddings.py    Generates vector embeddings for documents and the query
-  vector_store.py  Stores and persists embeddings in ChromaDB
-  retriever.py     Finds context chunks relevant to a query
-  llm.py           Calls the Groq API to generate the answer
-data/              Contains the PDF and the vector database
+pyproject.toml              Packaging + dev/test tooling
+src/rag/
+  main.py / __main__.py     CLI: index | query | run
+  pipeline.py               Index and query orchestration
+  config.py                 Settings dataclass (env-overridable)
+  loader.py                 Dispatches to configured connectors
+  connectors/               PDF, SQL, Confluence source adapters
+  chunking.py               Merge pages -> chunk (recursive/semantic + overlap)
+  cleaner.py                Text normalisation
+  embeddings.py             bge embeddings for docs + queries (cached)
+  stores/
+    vector_store.py         ChromaDB persistence + search + metadata filter
+    bm25.py                 BM25 lexical index (persisted)
+  retrieval/
+    retriever.py            Orchestrates hybrid retrieval + fusion + MMR + rerank
+    fusion.py               Reciprocal Rank Fusion (RRF)
+    mmr.py                  Maximum Marginal Relevance (redundancy control)
+    reranker.py             Cross-encoder reranking
+  generation/
+    llm.py                  Groq LLM call (cached)
+    prompts.py              RAG prompt engineering
+  cache.py                  Disk cache (+ TTL for frequent queries)
+  observability.py          Stage timings -> console + JSONL
+  validation.py             Query validation
+tests/                      Unit tests (pytest)
+data/                       PDFs, vector DB, BM25, cache, logs (gitignored)
 ```
 
 ## Setup
 
-1. Create a virtual environment and install dependencies.
+```
+python -m venv venv && source venv/bin/activate
+pip install -r requirements.txt        # or: pip install -e ".[dev]"
+cp .env.example .env                   # add GROQ_API_KEY
+python -m rag.main index               # build vector store + BM25 once
+python -m rag.main query "your question"
+```
 
-   ```
-   python -m venv venv
-   source venv/bin/activate
-   pip install -r requirements.txt
-   ```
+## AI concepts covered
 
-2. Create a `.env` file from `.env.example` and add your Groq API key.
+| Concept | Where |
+| --- | --- |
+| Embeddings | `src/rag/embeddings.py` |
+| Vector similarity search | `src/rag/stores/vector_store.py` |
+| Lexical/sparse search (BM25) | `src/rag/stores/bm25.py` |
+| Hybrid retrieval | `src/rag/retrieval/retriever.py` |
+| Result fusion (RRF) | `src/rag/retrieval/fusion.py` |
+| Diversity (MMR) | `src/rag/retrieval/mmr.py` |
+| Two-stage retrieval + reranking | `src/rag/retrieval/reranker.py` |
+| Metadata filtering | `stores/vector_store.py`, `stores/bm25.py` |
+| Semantic chunking + page merging | `src/rag/chunking.py` |
+| Query rewriting / expansion | `src/rag/query.py` |
+| Prompt engineering | `src/rag/generation/prompts.py` |
+| Multi-source connectors | `src/rag/connectors/` |
+| Caching (LLM, embeddings, retrieval) | `src/rag/cache.py` |
+| Observability / tracing | `src/rag/observability.py` |
+| Query validation | `src/rag/validation.py` |
 
-   ```
-   cp .env.example .env
-   ```
+## Common fixes implemented
 
-   Set `GROQ_API_KEY` in `.env`.
+- **Chunking artifacts** — pages are merged into one continuous text before
+  chunking, so chunks keep context across page boundaries; recursive chunks
+  overlap, semantic chunks get a context carry-over tail.
+- **Duplicate information** — MMR drops chunks that repeat facts already
+  covered by selected chunks.
+- **Incomplete answers** — the prompt instructs the model to cover *all*
+  distinct facts and cite sources, and to mention where things come from
+  and what to do if something is missing.
+- **Slow retrieval** — BM25 is pre-built at index time (never rebuilt per
+  query), Chroma chunks are batch-fetched, query variants run in parallel,
+  and frequent questions are cached for a TTL.
 
-3. Place your PDF at `data/python.pdf` (or change `PDF_PATH` in `config.py`).
+## Performance notes
 
-4. Run the pipeline.
+First query in a fresh process pays model cold-start (~10-20s: loading the
+sentence-transformer and cross-encoder weights). After that, per-process
+queries are fast, and repeated questions hit the disk cache in ~0ms. For
+production throughput you would keep the models warm in a long-running
+server (e.g. FastAPI) rather than a one-shot CLI process.
 
-   ```
-   python main.py
-   ```
+## Config (src/rag/config.py)
 
-The query is hardcoded in `main.py` for now. Retrieval, reranking, an API layer, and making the query configurable are planned next.
+- `sources` — connectors: `{"type": "pdf"|"sql"|"confluence", ...}`
+- `chunking_strategy` — `"recursive"` | `"semantic"`; `merge_pages`, `chunk_size`, `chunk_overlap`
+- `vector_top_k` / `bm25_top_k` / `rrf_top_k` / `rrf_k`
+- `mmr_enabled`, `mmr_lambda` (1 = pure relevance, 0 = pure diversity)
+- `use_reranker`, `reranker_model`
+- `enable_query_rewrite`, `enable_query_expansion`, `number_query_variants`
+- `metadata_filter` — e.g. `{"source": "python.pdf"}` or `{"source": {"$in": [...]}}`
+- `cache_enabled`, `retrieval_cache_ttl_seconds`, `log_file`
 
-## Configuration
+## Notes
 
-Adjust behaviour in `config.py`:
-
-- `PDF_PATH` - source PDF file
-- `CHUNK_SIZE` / `CHUNK_OVERLAP` - document chunking
-- `EMBEDDING_MODEL` - SentenceTransformer model name
-- `LLM_MODEL` - Groq model identifier
+- `langchain-experimental` is used only for `SemanticChunker`. It is being
+  sunset upstream, so it may eventually need to be swapped for the version
+  that moves into `langchain-text-splitters`.
+- The reranker downloads its cross-encoder weights on first use.

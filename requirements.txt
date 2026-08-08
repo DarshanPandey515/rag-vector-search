@@ -1,7 +1,15 @@
+# Runtime dependencies (mirrors pyproject.toml)
 chromadb
 groq
 langchain-community
 langchain-text-splitters
+langchain-experimental
 python-dotenv
 pypdf
 sentence-transformers
+rank-bm25
+sqlalchemy
+requests
+
+# Dev / tests
+pytest
