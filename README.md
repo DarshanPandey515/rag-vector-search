@@ -1,4 +1,4 @@
-# rag-vector-search
+# rag-retrieval-pipeline
 
 A production-grade hybrid Retrieval-Augmented Generation (RAG) pipeline that answers questions from documents using **vector + BM25 retrieval**, **RRF fusion**, **MMR diversity**, **cross-encoder reranking**, and a Groq-hosted LLM.
 
