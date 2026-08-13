@@ -1,5 +1,6 @@
 from langchain_community.document_loaders import PyPDFLoader
 
+from rag.cleaner import clean_documents
 from rag.connectors.base import BaseConnector
 
 
@@ -12,5 +13,4 @@ class PDFConnector(BaseConnector):
             doc.metadata["source"] = source_config.get("source", path)
             doc.metadata["connector"] = "pdf"
             doc.metadata["page"] = doc.metadata.get("page", 0)
-        from rag.cleaner import clean_documents
         return clean_documents(docs)

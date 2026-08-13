@@ -25,7 +25,7 @@ def index(settings=None, tracer=None):
             for start in range(0, len(existing), 500):
                 collection.delete(ids=existing[start:start + 500])
         vecs = embeddings.embed_documents([c.page_content for c in chunks], settings)
-        vector_store.store_documents(collection, chunks, vecs, settings)
+        vector_store.store_documents(collection, chunks, vecs)
         logger.info(f"stored {len(chunks)} chunks in ChromaDB")
 
     with tracer.span("bm25_build"):

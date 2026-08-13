@@ -20,7 +20,10 @@ def env_bool(name: str, default: bool) -> bool:
 @dataclass
 class Settings:
     sources: list[dict] = field(default_factory=lambda: [
-        {"type": "pdf", "source": "python.pdf", "path": str(DATA_DIR / "python.pdf")},
+        {
+            "type": "pdf", 
+            "source": "python.pdf", 
+            "path": str(DATA_DIR / "python.pdf")},
     ])
 
     chunking_strategy: str = "recursive"
@@ -55,7 +58,6 @@ class Settings:
     number_query_variants: int = 2
 
     llm_model: str = "llama-3.3-70b-versatile"
-    llm_parallel: bool = True
 
     cache_enabled: bool = True
     cache_path: str = str(DATA_DIR / "cache")

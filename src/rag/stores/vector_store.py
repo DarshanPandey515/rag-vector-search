@@ -13,7 +13,7 @@ def get_collection(settings=None):
     return collection
 
 
-def store_documents(collection, chunks, embeddings, settings=None):
+def store_documents(collection, chunks, embeddings):
     collection.add(
         documents=[c.page_content for c in chunks],
         embeddings=embeddings.tolist(),

@@ -1,4 +1,4 @@
-from rag.connectors.base import BaseConnector, ConnectorRegistry
+from rag.connectors.base import ConnectorRegistry
 from rag.connectors.confluence import ConfluenceConnector
 from rag.connectors.pdf import PDFConnector
 from rag.connectors.sql import SQLConnector

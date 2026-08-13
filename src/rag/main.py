@@ -24,8 +24,10 @@ def main(argv=None):
 
     if args.cmd == "index":
         pipeline.index(settings, tracer)
+        
     elif args.cmd in ("query", "run"):
         question = args.question or "what is python?"
+        
         if args.cmd == "run":
             answer, _ = pipeline.run(question, settings, tracer)
         else:
@@ -33,10 +35,13 @@ def main(argv=None):
 
             try:
                 answer, _ = pipeline.query(question, settings, tracer)
+            
             except QueryValidationError as e:
                 print(f"Invalid query: {e}")
                 return 1
+    
         print(f"\n===============\n\n{answer}\n\n================\n")
+    
     return 0
 
 

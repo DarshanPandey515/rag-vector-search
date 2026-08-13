@@ -2,7 +2,6 @@
 import numpy as np
 from unittest.mock import patch
 
-import rag.embeddings as embeddings_module
 from rag.retrieval import mmr
 
 

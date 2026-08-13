@@ -20,7 +20,7 @@ class Retriever:
         metadata_filter = metadata_filter if metadata_filter is not None else settings.metadata_filter
 
         cache_key = dict_key("retrieval", {
-            "q": question,
+            "q": question, 
             "f": metadata_filter,
             "k": top_k,
         })
